@@ -1,0 +1,6 @@
+{
+  "name": "AI CREATOR STUDIO by MR.DAY",
+  "description": "Platform produksi konten AI modular untuk content creator, animator, YouTuber, pembuat film pendek, dan storyteller.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

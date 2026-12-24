@@ -1,0 +1,321 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil pengguna AI CREATOR STUDIO, preferensi kreatif, dan ringkasan statistik akun.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID pemilik akun.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Nama tampilan kreator.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Email akun terverifikasi (PII privat).",
+          "maxLength": 160
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "URL avatar profil pengguna.",
+          "maxLength": 500
+        },
+        "bio": {
+          "type": "string",
+          "description": "Deskripsi singkat profil kreatif pengguna.",
+          "maxLength": 300
+        },
+        "preferredStyle": {
+          "type": "string",
+          "description": "Gaya visual favorit pengguna.",
+          "maxLength": 60
+        },
+        "preferredTone": {
+          "type": "string",
+          "description": "Gaya bahasa narasi favorit pengguna.",
+          "maxLength": 60
+        },
+        "totalPrompts": {
+          "type": "integer",
+          "description": "Jumlah total prompt tersimpan."
+        },
+        "totalNarrations": {
+          "type": "integer",
+          "description": "Jumlah total narasi tersimpan."
+        },
+        "totalAudios": {
+          "type": "integer",
+          "description": "Jumlah total audio tersimpan."
+        },
+        "totalProjects": {
+          "type": "integer",
+          "description": "Jumlah total proyek animasi tersimpan."
+        },
+        "totalFavorites": {
+          "type": "integer",
+          "description": "Jumlah total item favorit."
+        },
+        "totalTokensUsed": {
+          "type": "integer",
+          "description": "Akumulasi penggunaan token AI."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembuatan akun (server timestamp)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembaruan terakhir (server timestamp)."
+        },
+        "lastSyncAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu sinkronisasi cloud terakhir."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "photoURL",
+        "bio",
+        "preferredStyle",
+        "preferredTone",
+        "totalPrompts",
+        "totalNarrations",
+        "totalAudios",
+        "totalProjects",
+        "totalFavorites",
+        "totalTokensUsed",
+        "createdAt",
+        "updatedAt",
+        "lastSyncAt"
+      ]
+    },
+    "StudioItem": {
+      "title": "StudioItem",
+      "description": "Item kreatif tersimpan (prompt, narasi, audio, proyek, analisis, keyword) untuk Favorit & Riwayat.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID pemilik dokumen.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Judul item kreatif.",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "content": {
+          "type": "string",
+          "description": "Isi prompt, narasi, atau catatan hasil.",
+          "minLength": 1,
+          "maxLength": 20000
+        },
+        "category": {
+          "type": "string",
+          "description": "Kategori konten studio.",
+          "enum": [
+            "prompt",
+            "narration",
+            "audio",
+            "character",
+            "storyboard",
+            "animation",
+            "analysis",
+            "keyword",
+            "roast"
+          ]
+        },
+        "folder": {
+          "type": "string",
+          "description": "Nama folder pengelompokan.",
+          "maxLength": 60
+        },
+        "tags": {
+          "type": "array",
+          "description": "Maksimal 10 tag kategori."
+        },
+        "isFavorite": {
+          "type": "boolean",
+          "description": "Status item favorit."
+        },
+        "sourceModule": {
+          "type": "string",
+          "description": "Nama modul penghasil konten.",
+          "maxLength": 60
+        },
+        "modelUsed": {
+          "type": "string",
+          "description": "Model AI yang digunakan.",
+          "maxLength": 60
+        },
+        "notes": {
+          "type": "string",
+          "description": "Catatan tambahan kreator.",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu dibuat (server timestamp)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu terakhir diperbarui (server timestamp)."
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "content",
+        "category",
+        "folder",
+        "tags",
+        "isFavorite",
+        "sourceModule",
+        "modelUsed",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Catatan riwayat aktivitas pengguna dan pemakaian token AI.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID pemilik log.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "action": {
+          "type": "string",
+          "description": "Aksi yang dijalankan.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "module": {
+          "type": "string",
+          "description": "Modul terkait aktivitas.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "summary": {
+          "type": "string",
+          "description": "Ringkasan aktivitas singkat.",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "tokensUsed": {
+          "type": "integer",
+          "description": "Estimasi token yang digunakan pada aksi."
+        },
+        "status": {
+          "type": "string",
+          "description": "Status hasil aksi.",
+          "enum": ["success", "warning", "error"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu aktivitas (server timestamp)."
+        }
+      },
+      "required": [
+        "ownerId",
+        "action",
+        "module",
+        "summary",
+        "tokensUsed",
+        "status",
+        "createdAt"
+      ]
+    },
+    "StudioNotification": {
+      "title": "StudioNotification",
+      "description": "Notifikasi dalam aplikasi untuk status generasi, sinkronisasi, dan informasi sistem.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID pemilik notifikasi.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Judul singkat notifikasi.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "message": {
+          "type": "string",
+          "description": "Pesan lengkap notifikasi.",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "type": {
+          "type": "string",
+          "description": "Jenis notifikasi.",
+          "enum": ["info", "success", "warning", "error"]
+        },
+        "read": {
+          "type": "boolean",
+          "description": "Apakah notifikasi sudah dibaca."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu notifikasi (server timestamp)."
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "message",
+        "type",
+        "read",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Profil pengguna privat beserta statistik agregat studio."
+    },
+    "/users/{userId}/studioItems/{itemId}": {
+      "schema": { "$ref": "#/entities/StudioItem" },
+      "description": "Koleksi favorit dan riwayat karya kreatif pengguna."
+    },
+    "/users/{userId}/activities/{activityId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Riwayat aktivitas terbaru dan pencatatan penggunaan token pengguna."
+    },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/StudioNotification" },
+      "description": "Pusat notifikasi pengguna."
+    }
+  }
+}
