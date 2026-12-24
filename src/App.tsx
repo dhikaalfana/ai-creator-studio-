@@ -4,6 +4,7 @@ import { ToastContainer } from './components/ToastContainer';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { StudioProvider, useStudio } from './contexts/StudioContext';
 import { AppLayout } from './layouts/AppLayout';
+import { LandingView } from './modules/landing/LandingView';
 import { AuthView } from './modules/auth/AuthView';
 import { DashboardView } from './modules/dashboard/DashboardView';
 import { PromptFinderView } from './modules/prompt-finder/PromptFinderView';
@@ -23,6 +24,7 @@ function StudioShell() {
   const { toasts, dismissToast, createItem, updateItem } = useStudio();
 
   const [activeRoute, setActiveRoute] = useState<ActiveRoute>('dashboard');
+  const [showAuth, setShowAuth] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<StudioItem | null>(null);
 
@@ -45,7 +47,10 @@ function StudioShell() {
   }
 
   if (!user) {
-    return <AuthView />;
+    if (showAuth) {
+      return <AuthView onBack={() => setShowAuth(false)} />;
+    }
+    return <LandingView onEnterStudio={() => setShowAuth(true)} />;
   }
 
   const openNewModal = () => {

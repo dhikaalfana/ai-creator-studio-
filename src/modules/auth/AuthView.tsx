@@ -1,10 +1,14 @@
-import { ArrowRight, AlertCircle } from 'lucide-react';
+import { ArrowRight, ArrowLeft, AlertCircle } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { StudioImage } from '../../components/StudioImage';
 
 const AUTH_BACKDROP = '/src/assets/images/auth_panel_backdrop_1798089667510.jpg';
 
-export function AuthView() {
+interface AuthViewProps {
+  onBack?: () => void;
+}
+
+export function AuthView({ onBack }: AuthViewProps) {
   const { signIn, authLoading, authError, clearAuthError } = useAuth();
 
   return (
@@ -61,6 +65,17 @@ export function AuthView() {
               Created by MR.DAY
             </p>
           </div>
+
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              className="mb-8 inline-flex items-center gap-2 text-xs text-[#85869D] hover:text-[#F2F1FA] transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Kembali ke beranda</span>
+            </button>
+          )}
 
           <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-[#F2F1FA]">
             Masuk ke Studio
