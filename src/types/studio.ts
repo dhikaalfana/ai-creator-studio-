@@ -14,7 +14,7 @@ export type StudioCategory =
 export type ActivityStatus = 'success' | 'warning' | 'error';
 export type NotificationType = 'info' | 'success' | 'warning' | 'error';
 
-export type FreeModelId = 'gemini-helium' | 'gemini-4-hydrogen' | 'gemini-3.5-flash-lite';
+export type FreeModelId = 'gemini-3.5-flash-lite' | 'gemini-helium' | 'gemini-4-hydrogen';
 
 export interface FreeModelOption {
   id: FreeModelId;
@@ -24,19 +24,19 @@ export interface FreeModelOption {
 
 export const FREE_AI_MODELS: FreeModelOption[] = [
   {
+    id: 'gemini-3.5-flash-lite',
+    label: 'Gemini Flash Lite',
+    tagline: 'Tercepat (~2–4 dtk, rekomendasi)',
+  },
+  {
     id: 'gemini-helium',
     label: 'Gemini Helium',
-    tagline: 'Seimbang & multimodal (rekomendasi)',
+    tagline: 'Seimbang & multimodal (lebih lambat)',
   },
   {
     id: 'gemini-4-hydrogen',
     label: 'Gemini Hydrogen',
-    tagline: 'Analisis & narasi lebih mendalam',
-  },
-  {
-    id: 'gemini-3.5-flash-lite',
-    label: 'Gemini Flash Lite',
-    tagline: 'Super cepat & hemat kuota',
+    tagline: 'Analisis mendalam (paling lambat)',
   },
 ];
 

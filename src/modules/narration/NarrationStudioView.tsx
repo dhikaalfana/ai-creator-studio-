@@ -41,7 +41,7 @@ export function NarrationStudioView() {
   const { profile, syncCounters } = useAuth();
   const { computedStats, createItem, logActivity, pushToast } = useStudio();
 
-  const [aiModel, setAiModel] = useState<FreeModelId>('gemini-helium');
+  const [aiModel, setAiModel] = useState<FreeModelId>('gemini-3.5-flash-lite');
   const [idea, setIdea] = useState('');
   const [genre, setGenre] = useState<string>(NARRATION_GENRES[0]);
   const [duration, setDuration] = useState('60 detik');
@@ -146,12 +146,13 @@ export function NarrationStudioView() {
 
       pushToast(
         isRevision ? 'Narasi diperbarui' : 'Narasi selesai dibuat',
-        'Menjalankan analisis kualitas otomatis...',
+        'Skrip siap dipakai. Menjalankan analisis kualitas...',
         'success',
       );
 
-      // Automatically trigger AI Narration Analyzer right below!
-      await runAnalysis(res.script);
+      // Show generated script immediately; run analysis in parallel without blocking the user
+      setGenerating(false);
+      void runAnalysis(res.script);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal membuat narasi.');
     } finally {

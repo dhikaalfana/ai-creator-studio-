@@ -32,7 +32,7 @@ export function RoastingStudioView() {
   const { syncCounters } = useAuth();
   const { computedStats, createItem, logActivity, pushToast } = useStudio();
 
-  const [aiModel, setAiModel] = useState<FreeModelId>('gemini-helium');
+  const [aiModel, setAiModel] = useState<FreeModelId>('gemini-3.5-flash-lite');
   const [targetType, setTargetType] = useState<RoastTarget>('hook');
   const [mode, setMode] = useState<'brutal' | 'professional'>('brutal');
   const [content, setContent] = useState('');

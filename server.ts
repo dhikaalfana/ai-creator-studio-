@@ -32,22 +32,22 @@ const audioAi = geminiApiKey
     })
   : null;
 
-// Strictly free-tier Gemini models (no paid-only models included)
+// Strictly free-tier Gemini models (fastest first for instant response)
 const FREE_MODELS = [
+  'gemini-3.5-flash-lite',
   'gemini-helium',
   'gemini-4-hydrogen',
-  'gemini-3.5-flash-lite',
 ] as const;
 
 const TTS_MODELS = [
-  'gemini-3.8-flash-tts',
   'gemini-3.8-flash-lite-tts',
+  'gemini-3.8-flash-tts',
 ] as const;
 
 const VOICE_IDS = ['Puck', 'Charon', 'Kore', 'Fenrir', 'Zephyr'] as const;
 
 type FreeModelId = (typeof FREE_MODELS)[number];
-const DEFAULT_MODEL: FreeModelId = 'gemini-helium';
+const DEFAULT_MODEL: FreeModelId = 'gemini-3.5-flash-lite';
 
 const freeModelSchema = z.enum(FREE_MODELS).default(DEFAULT_MODEL);
 const voiceSchema = z.enum(VOICE_IDS).default('Puck');
@@ -169,10 +169,10 @@ async function requireFirebaseAuth(
 }
 
 function handleGeminiError(error: unknown, res: Response) {
-  console.error('Gemini API error:', error);
   const errObj = error as { status?: number; message?: string };
   const status = typeof errObj?.status === 'number' ? errObj.status : 500;
-  const rawMessage = errObj?.message || '';
+  const rawMessage = errObj?.message || 'Unknown error';
+  console.error(`Gemini API error (${status}):`, rawMessage.slice(0, 300));
 
   if (status === 429 || rawMessage.includes('RESOURCE_EXHAUSTED')) {
     res.status(429).json({
@@ -193,6 +193,13 @@ function handleGeminiError(error: unknown, res: Response) {
     });
     return;
   }
+  if (status === 503 || rawMessage.includes('high demand') || rawMessage.includes('UNAVAILABLE')) {
+    res.status(503).json({
+      error: 'Model AI sedang ramai digunakan. Silakan coba lagi sebentar atau pilih Gemini Helium / Flash Lite.',
+      code: 'MODEL_BUSY',
+    });
+    return;
+  }
   if (status === 404) {
     res.status(502).json({
       error: 'Model AI tersebut sedang tidak tersedia. Silakan coba model Gemini lain.',
@@ -205,6 +212,50 @@ function handleGeminiError(error: unknown, res: Response) {
     error: 'Terjadi gangguan saat menghubungi layanan AI. Silakan coba lagi.',
     code: 'AI_UPSTREAM_ERROR',
   });
+}
+
+function isTransientOrQuotaError(error: unknown): boolean {
+  const errObj = error as { status?: number; message?: string };
+  const status = typeof errObj?.status === 'number' ? errObj.status : 0;
+  const msg = (errObj?.message || '').toLowerCase();
+  return (
+    status === 429 ||
+    status === 503 ||
+    msg.includes('resource_exhausted') ||
+    msg.includes('high demand') ||
+    msg.includes('unavailable') ||
+    msg.includes('quota')
+  );
+}
+
+async function createInteractionWithFallback(
+  params: Omit<Parameters<NonNullable<typeof ai>['interactions']['create']>[0], 'model' | 'stream'>,
+  preferredModel: FreeModelId,
+) {
+  if (!ai) throw new Error('AI_NOT_CONFIGURED');
+  const candidates: FreeModelId[] = [
+    preferredModel,
+    ...FREE_MODELS.filter((m) => m !== preferredModel),
+  ];
+
+  let lastError: unknown;
+  for (const model of candidates) {
+    try {
+      const interaction = await ai.interactions.create({
+        ...params,
+        model,
+        stream: false,
+      } as Parameters<NonNullable<typeof ai>['interactions']['create']>[0] & { stream: false });
+      return { interaction, usedModel: model };
+    } catch (error) {
+      lastError = error;
+      if (!isTransientOrQuotaError(error)) {
+        throw error;
+      }
+      console.warn(`Fallback from ${model} due to transient/quota error.`);
+    }
+  }
+  throw lastError;
 }
 
 function guardAiRequest(req: AuthRequest, res: Response): boolean {
@@ -413,42 +464,44 @@ app.post('/api/ai/reference-prompt', requireFirebaseAuth, async (req: AuthReques
   ].filter(Boolean).join('\n');
 
   try {
-    const interaction = await ai.interactions.create({
-      model: aiModel,
-      system_instruction: 'Kamu adalah visual director & prompt engineer kelas atas di AI CREATOR STUDIO by MR.DAY. Selalu balas strictly dalam JSON sesuai skema.',
-      input: [
-        ...images.map((img) => ({ type: 'image' as const, mime_type: img.mimeType, data: img.data })),
-        { type: 'text' as const, text: promptText },
-      ],
-      store: false,
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: {
-          type: 'object',
-          properties: {
-            visualSummary: { type: 'string' },
-            detectedStyle: { type: 'string' },
-            imagePrompt: { type: 'string' },
-            videoPrompt: { type: 'string' },
-            negativePrompt: { type: 'string' },
-            cameraNotes: { type: 'string' },
-            scenePrompts: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  scene: { type: 'string' },
-                  description: { type: 'string' },
+    const { interaction, usedModel } = await createInteractionWithFallback(
+      {
+        system_instruction: 'Kamu adalah visual director & prompt engineer kelas atas di AI CREATOR STUDIO by MR.DAY. Selalu balas strictly dalam JSON sesuai skema.',
+        input: [
+          ...images.map((img) => ({ type: 'image' as const, mime_type: img.mimeType, data: img.data })),
+          { type: 'text' as const, text: promptText },
+        ],
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              visualSummary: { type: 'string' },
+              detectedStyle: { type: 'string' },
+              imagePrompt: { type: 'string' },
+              videoPrompt: { type: 'string' },
+              negativePrompt: { type: 'string' },
+              cameraNotes: { type: 'string' },
+              scenePrompts: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    scene: { type: 'string' },
+                    description: { type: 'string' },
+                  },
+                  required: ['scene', 'description'],
                 },
-                required: ['scene', 'description'],
               },
             },
+            required: ['visualSummary', 'detectedStyle', 'imagePrompt', 'videoPrompt', 'negativePrompt', 'cameraNotes', 'scenePrompts'],
           },
-          required: ['visualSummary', 'detectedStyle', 'imagePrompt', 'videoPrompt', 'negativePrompt', 'cameraNotes', 'scenePrompts'],
         },
       },
-    });
+      aiModel,
+    );
 
     const data = parseJsonResponse<{
       visualSummary: string;
@@ -462,7 +515,7 @@ app.post('/api/ai/reference-prompt', requireFirebaseAuth, async (req: AuthReques
 
     res.json({
       ...data,
-      model: aiModel,
+      model: usedModel,
       estimatedTokens: estimateTokens(promptText.length + images.length * 1000, JSON.stringify(data).length),
       generatedAt: new Date().toISOString(),
     });
@@ -495,36 +548,38 @@ app.post('/api/ai/enhance-prompt', requireFirebaseAuth, async (req: AuthRequest,
   ].join('\n\n');
 
   try {
-    const interaction = await ai.interactions.create({
-      model: aiModel,
-      system_instruction: 'Kamu adalah senior prompt engineer di AI CREATOR STUDIO by MR.DAY. Selalu balas strictly dalam JSON sesuai skema.',
-      input: inputText,
-      store: false,
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: {
-          type: 'object',
-          properties: {
-            enhancedPrompt: { type: 'string' },
-            negativePrompt: { type: 'string' },
-            improvements: { type: 'array', items: { type: 'string' } },
-            alternatives: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  label: { type: 'string' },
-                  prompt: { type: 'string' },
+    const { interaction, usedModel } = await createInteractionWithFallback(
+      {
+        system_instruction: 'Kamu adalah senior prompt engineer di AI CREATOR STUDIO by MR.DAY. Selalu balas strictly dalam JSON sesuai skema.',
+        input: inputText,
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              enhancedPrompt: { type: 'string' },
+              negativePrompt: { type: 'string' },
+              improvements: { type: 'array', items: { type: 'string' } },
+              alternatives: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    label: { type: 'string' },
+                    prompt: { type: 'string' },
+                  },
+                  required: ['label', 'prompt'],
                 },
-                required: ['label', 'prompt'],
               },
             },
+            required: ['enhancedPrompt', 'negativePrompt', 'improvements', 'alternatives'],
           },
-          required: ['enhancedPrompt', 'negativePrompt', 'improvements', 'alternatives'],
         },
       },
-    });
+      aiModel,
+    );
 
     const data = parseJsonResponse<{
       enhancedPrompt: string;
@@ -535,7 +590,7 @@ app.post('/api/ai/enhance-prompt', requireFirebaseAuth, async (req: AuthRequest,
 
     res.json({
       ...data,
-      model: aiModel,
+      model: usedModel,
       estimatedTokens: estimateTokens(inputText.length, JSON.stringify(data).length),
       generatedAt: new Date().toISOString(),
     });
@@ -580,36 +635,38 @@ app.post('/api/ai/generate-narration', requireFirebaseAuth, async (req: AuthRequ
       ].join('\n');
 
   try {
-    const interaction = await ai.interactions.create({
-      model: aiModel,
-      system_instruction: 'Kamu adalah penulis naskah & storyteller papan atas di Indonesia. Gaya tulisanmu mengalir, hidup, dekat dengan penonton, enak dibacakan untuk voiceover. Balas strictly dalam JSON sesuai skema.',
-      input: inputText,
-      store: false,
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: {
-          type: 'object',
-          properties: {
-            title: { type: 'string' },
-            script: { type: 'string' },
-            sections: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  label: { type: 'string' },
-                  text: { type: 'string' },
+    const { interaction, usedModel } = await createInteractionWithFallback(
+      {
+        system_instruction: 'Kamu adalah penulis naskah & storyteller papan atas di Indonesia. Gaya tulisanmu mengalir, hidup, dekat dengan penonton, enak dibacakan untuk voiceover. Balas strictly dalam JSON sesuai skema.',
+        input: inputText,
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              title: { type: 'string' },
+              script: { type: 'string' },
+              sections: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    label: { type: 'string' },
+                    text: { type: 'string' },
+                  },
+                  required: ['label', 'text'],
                 },
-                required: ['label', 'text'],
               },
+              estimatedDuration: { type: 'string' },
             },
-            estimatedDuration: { type: 'string' },
+            required: ['title', 'script', 'sections', 'estimatedDuration'],
           },
-          required: ['title', 'script', 'sections', 'estimatedDuration'],
         },
       },
-    });
+      aiModel,
+    );
 
     const data = parseJsonResponse<{
       title: string;
@@ -622,7 +679,7 @@ app.post('/api/ai/generate-narration', requireFirebaseAuth, async (req: AuthRequ
     res.json({
       ...data,
       estimatedWords: words,
-      model: aiModel,
+      model: usedModel,
       estimatedTokens: estimateTokens(inputText.length, JSON.stringify(data).length),
       generatedAt: new Date().toISOString(),
     });
@@ -660,57 +717,59 @@ app.post('/api/ai/analyze-narration', requireFirebaseAuth, async (req: AuthReque
   ].join('\n\n');
 
   try {
-    const interaction = await ai.interactions.create({
-      model: aiModel,
-      system_instruction: 'Kamu adalah analis retensi penonton & script doctor profesional di Indonesia. Balas strictly dalam JSON sesuai skema.',
-      input: inputText,
-      store: false,
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: {
-          type: 'object',
-          properties: {
-            overallScore: { type: 'integer' },
-            scores: {
-              type: 'object',
-              properties: {
-                hookStrength: { type: 'integer' },
-                storytellingQuality: { type: 'integer' },
-                retentionPotential: { type: 'integer' },
-                emotionalImpact: { type: 'integer' },
-                naturalLanguage: { type: 'integer' },
-                clarity: { type: 'integer' },
-                pacing: { type: 'integer' },
-                ctaEffectiveness: { type: 'integer' },
-                originalityEstimate: { type: 'integer' },
-              },
-              required: [
-                'hookStrength', 'storytellingQuality', 'retentionPotential',
-                'emotionalImpact', 'naturalLanguage', 'clarity',
-                'pacing', 'ctaEffectiveness', 'originalityEstimate',
-              ],
-            },
-            strengths: { type: 'array', items: { type: 'string' } },
-            weaknesses: { type: 'array', items: { type: 'string' } },
-            weakLines: {
-              type: 'array',
-              items: {
+    const { interaction, usedModel } = await createInteractionWithFallback(
+      {
+        system_instruction: 'Kamu adalah analis retensi penonton & script doctor profesional di Indonesia. Balas strictly dalam JSON sesuai skema.',
+        input: inputText,
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              overallScore: { type: 'integer' },
+              scores: {
                 type: 'object',
                 properties: {
-                  line: { type: 'string' },
-                  reason: { type: 'string' },
+                  hookStrength: { type: 'integer' },
+                  storytellingQuality: { type: 'integer' },
+                  retentionPotential: { type: 'integer' },
+                  emotionalImpact: { type: 'integer' },
+                  naturalLanguage: { type: 'integer' },
+                  clarity: { type: 'integer' },
+                  pacing: { type: 'integer' },
+                  ctaEffectiveness: { type: 'integer' },
+                  originalityEstimate: { type: 'integer' },
                 },
-                required: ['line', 'reason'],
+                required: [
+                  'hookStrength', 'storytellingQuality', 'retentionPotential',
+                  'emotionalImpact', 'naturalLanguage', 'clarity',
+                  'pacing', 'ctaEffectiveness', 'originalityEstimate',
+                ],
               },
+              strengths: { type: 'array', items: { type: 'string' } },
+              weaknesses: { type: 'array', items: { type: 'string' } },
+              weakLines: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    line: { type: 'string' },
+                    reason: { type: 'string' },
+                  },
+                  required: ['line', 'reason'],
+                },
+              },
+              boringRiskSections: { type: 'array', items: { type: 'string' } },
+              recommendations: { type: 'array', items: { type: 'string' } },
             },
-            boringRiskSections: { type: 'array', items: { type: 'string' } },
-            recommendations: { type: 'array', items: { type: 'string' } },
+            required: ['overallScore', 'scores', 'strengths', 'weaknesses', 'weakLines', 'boringRiskSections', 'recommendations'],
           },
-          required: ['overallScore', 'scores', 'strengths', 'weaknesses', 'weakLines', 'boringRiskSections', 'recommendations'],
         },
       },
-    });
+      aiModel,
+    );
 
     const data = parseJsonResponse<{
       overallScore: number;
@@ -739,7 +798,7 @@ app.post('/api/ai/analyze-narration', requireFirebaseAuth, async (req: AuthReque
       estimatedWords: words,
       estimatedReadDuration: estReadDuration,
       disclaimer: 'Skor ini merupakan estimasi analitik AI berdasarkan pola bahasa dan struktur, bukan jaminan viralitas.',
-      model: aiModel,
+      model: usedModel,
       estimatedTokens: estimateTokens(inputText.length, JSON.stringify(data).length),
       generatedAt: new Date().toISOString(),
     });
@@ -776,40 +835,42 @@ app.post('/api/ai/roast', requireFirebaseAuth, async (req: AuthRequest, res: Res
   ].join('\n\n');
 
   try {
-    const interaction = await ai.interactions.create({
-      model: aiModel,
-      system_instruction: 'Kamu adalah juri konten kreatif paling jujur di AI CREATOR STUDIO by MR.DAY. Balas dalam Bahasa Indonesia strictly mengikuti skema JSON.',
-      input: inputText,
-      store: false,
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: {
-          type: 'object',
-          properties: {
-            headline: { type: 'string' },
-            roastSummary: { type: 'string' },
-            severity: { type: 'string', enum: ['ringan', 'sedang', 'berat', 'kritis'] },
-            issues: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  title: { type: 'string' },
-                  whyBad: { type: 'string' },
-                  audienceImpact: { type: 'string' },
-                  fix: { type: 'string' },
-                  example: { type: 'string' },
+    const { interaction, usedModel } = await createInteractionWithFallback(
+      {
+        system_instruction: 'Kamu adalah juri konten kreatif paling jujur di AI CREATOR STUDIO by MR.DAY. Balas dalam Bahasa Indonesia strictly mengikuti skema JSON.',
+        input: inputText,
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              headline: { type: 'string' },
+              roastSummary: { type: 'string' },
+              severity: { type: 'string', enum: ['ringan', 'sedang', 'berat', 'kritis'] },
+              issues: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    title: { type: 'string' },
+                    whyBad: { type: 'string' },
+                    audienceImpact: { type: 'string' },
+                    fix: { type: 'string' },
+                    example: { type: 'string' },
+                  },
+                  required: ['title', 'whyBad', 'audienceImpact', 'fix', 'example'],
                 },
-                required: ['title', 'whyBad', 'audienceImpact', 'fix', 'example'],
               },
+              quickWin: { type: 'string' },
             },
-            quickWin: { type: 'string' },
+            required: ['headline', 'roastSummary', 'severity', 'issues', 'quickWin'],
           },
-          required: ['headline', 'roastSummary', 'severity', 'issues', 'quickWin'],
         },
       },
-    });
+      aiModel,
+    );
 
     const data = parseJsonResponse<{
       headline: string;
@@ -827,7 +888,7 @@ app.post('/api/ai/roast', requireFirebaseAuth, async (req: AuthRequest, res: Res
 
     res.json({
       ...data,
-      model: aiModel,
+      model: usedModel,
       estimatedTokens: estimateTokens(inputText.length, JSON.stringify(data).length),
       generatedAt: new Date().toISOString(),
     });
@@ -932,35 +993,37 @@ app.post('/api/ai/podcast-dialogue', requireFirebaseAuth, async (req: AuthReques
       : textPrompt;
 
   try {
-    const interaction = await ai.interactions.create({
-      model: aiModel,
-      system_instruction: 'Kamu adalah penulis skrip podcast santai terbaik di Indonesia. Tulis dialog yang hidup, akrab, mengalir, dan terdengar seperti obrolan asli. Balas strictly dalam JSON sesuai skema.',
-      input: inputBlocks,
-      store: false,
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: {
-          type: 'object',
-          properties: {
-            title: { type: 'string' },
-            lines: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  speaker: { type: 'string' },
-                  text: { type: 'string' },
-                  style: { type: 'string' },
+    const { interaction, usedModel } = await createInteractionWithFallback(
+      {
+        system_instruction: 'Kamu adalah penulis skrip podcast santai terbaik di Indonesia. Tulis dialog yang hidup, akrab, mengalir, dan terdengar seperti obrolan asli. Balas strictly dalam JSON sesuai skema.',
+        input: inputBlocks,
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              title: { type: 'string' },
+              lines: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    speaker: { type: 'string' },
+                    text: { type: 'string' },
+                    style: { type: 'string' },
+                  },
+                  required: ['speaker', 'text', 'style'],
                 },
-                required: ['speaker', 'text', 'style'],
               },
             },
+            required: ['title', 'lines'],
           },
-          required: ['title', 'lines'],
         },
       },
-    });
+      aiModel,
+    );
 
     const data = parseJsonResponse<{
       title: string;
@@ -978,7 +1041,7 @@ app.post('/api/ai/podcast-dialogue', requireFirebaseAuth, async (req: AuthReques
     res.json({
       title: data.title || `Podcast: ${topic.slice(0, 50)}`,
       lines: normalizedLines,
-      model: aiModel,
+      model: usedModel,
       estimatedTokens: estimateTokens(textPrompt.length + (images?.length || 0) * 1000, JSON.stringify(normalizedLines).length),
       generatedAt: new Date().toISOString(),
     });
@@ -1163,39 +1226,98 @@ app.post('/api/ai/keyword-research', requireFirebaseAuth, async (req: AuthReques
     : promptText;
 
   try {
-    const interaction = await ai.interactions.create({
-      model: aiModel,
-      system_instruction: 'Kamu adalah spesialis SEO YouTube/TikTok/Reels di Indonesia. Balas strictly dalam JSON valid tanpa markdown tambahan. Jangan mengarang angka volume pencarian.',
-      input: inputBlocks,
-      tools: [{ type: 'google_search' }],
-      store: false,
-    });
-
-    // Extract grounded web source links from url_citation annotations
+    let usedGroundedSearch = false;
+    let usedModel: FreeModelId = aiModel;
+    let raw = '';
     const sources: Array<{ title: string; url: string }> = [];
     const seenUrls = new Set<string>();
-    for (const step of interaction.steps ?? []) {
-      if (step.type === 'model_output') {
-        for (const block of step.content ?? []) {
-          if (block.type === 'text') {
-            for (const ann of block.annotations ?? []) {
-              if (ann.type === 'url_citation' && ann.url && !seenUrls.has(ann.url)) {
-                try {
-                  const parsedUrl = new URL(ann.url);
-                  if (parsedUrl.protocol !== 'https:' && parsedUrl.protocol !== 'http:') continue;
-                  seenUrls.add(ann.url);
-                  sources.push({ title: ann.title || ann.url, url: parsedUrl.toString() });
-                } catch {
-                  continue;
+
+    // Try Google Search grounding first; gracefully fall back if free-tier grounding quota is exhausted
+    try {
+      const grounded = await ai.interactions.create({
+        model: aiModel,
+        system_instruction: 'Kamu adalah spesialis SEO YouTube/TikTok/Reels di Indonesia. Balas strictly dalam JSON valid tanpa markdown tambahan. Jangan mengarang angka volume pencarian.',
+        input: inputBlocks,
+        tools: [{ type: 'google_search' }],
+        store: false,
+      });
+
+      usedGroundedSearch = true;
+      raw = (grounded.output_text || '').trim();
+      for (const step of grounded.steps ?? []) {
+        if (step.type === 'model_output') {
+          for (const block of step.content ?? []) {
+            if (block.type === 'text') {
+              for (const ann of block.annotations ?? []) {
+                if (ann.type === 'url_citation' && ann.url && !seenUrls.has(ann.url)) {
+                  try {
+                    const parsedUrl = new URL(ann.url);
+                    if (parsedUrl.protocol !== 'https:' && parsedUrl.protocol !== 'http:') continue;
+                    seenUrls.add(ann.url);
+                    sources.push({ title: ann.title || ann.url, url: parsedUrl.toString() });
+                  } catch {
+                    continue;
+                  }
                 }
               }
             }
           }
         }
       }
+    } catch (searchErr) {
+      if (!isTransientOrQuotaError(searchErr)) {
+        const errStatus = (searchErr as { status?: number })?.status;
+        if (errStatus !== 403 && errStatus !== 400) {
+          throw searchErr;
+        }
+      }
+      console.warn('Google Search grounding unavailable on current quota; falling back to structured AI analysis.');
+
+      const fallback = await createInteractionWithFallback(
+        {
+          system_instruction: 'Kamu adalah spesialis SEO YouTube/TikTok/Reels di Indonesia. Balas strictly dalam JSON sesuai skema. Jangan pernah mengarang angka volume pencarian pasti.',
+          input: inputBlocks,
+          store: false,
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: {
+              type: 'object',
+              properties: {
+                topicSummary: { type: 'string' },
+                searchIntent: { type: 'string' },
+                primaryKeywords: { type: 'array', items: { type: 'string' } },
+                longTailKeywords: { type: 'array', items: { type: 'string' } },
+                contentGaps: { type: 'array', items: { type: 'string' } },
+                titleSuggestions: { type: 'array', items: { type: 'string' } },
+                hashtagSuggestions: { type: 'array', items: { type: 'string' } },
+                descriptionDraft: { type: 'string' },
+                tags: { type: 'array', items: { type: 'string' } },
+                competitionNote: { type: 'string' },
+                trendSummary: { type: 'string' },
+              },
+              required: [
+                'topicSummary',
+                'searchIntent',
+                'primaryKeywords',
+                'longTailKeywords',
+                'contentGaps',
+                'titleSuggestions',
+                'hashtagSuggestions',
+                'descriptionDraft',
+                'tags',
+                'competitionNote',
+                'trendSummary',
+              ],
+            },
+          },
+        },
+        aiModel,
+      );
+      usedModel = fallback.usedModel;
+      raw = (fallback.interaction.output_text || '').trim();
     }
 
-    const raw = (interaction.output_text || '').trim();
     const jsonMatch = raw.match(/\{[\s\S]*\}/);
     if (!jsonMatch) {
       res.status(502).json({
@@ -1232,9 +1354,11 @@ app.post('/api/ai/keyword-research', requireFirebaseAuth, async (req: AuthReques
       competitionNote: data.competitionNote || '',
       trendSummary: data.trendSummary || '',
       sources: sources.slice(0, 8),
-      dataSourceLabel: sources.length > 0 ? 'Google Search Grounding (estimasi AI + sumber web)' : 'Analisis AI (estimasi kualitatif, bukan angka volume pencarian)',
+      dataSourceLabel: usedGroundedSearch && sources.length > 0
+        ? 'Google Search Grounding (estimasi AI + sumber web)'
+        : 'Analisis AI (estimasi kualitatif; pencarian web langsung sedang mencapai batas kuota)',
       fetchedAt: new Date().toISOString(),
-      model: aiModel,
+      model: usedModel,
       estimatedTokens: estimateTokens(promptText.length + (images?.length || 0) * 1000, raw.length),
     });
   } catch (error) {

@@ -148,7 +148,7 @@ export function PromptFinderView() {
   const { computedStats, createItem, logActivity, pushToast } = useStudio();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const [aiModel, setAiModel] = useState<FreeModelId>('gemini-helium');
+  const [aiModel, setAiModel] = useState<FreeModelId>('gemini-3.5-flash-lite');
   const [sourceType, setSourceType] = useState<'image' | 'video'>('image');
   const [frames, setFrames] = useState<EncodedFrame[]>([]);
   const [style, setStyle] = useState<string>(profile?.preferredStyle || 'Realistic Cinematic');

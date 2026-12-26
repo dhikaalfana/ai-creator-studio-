@@ -71,7 +71,7 @@ export function VoiceStudioView() {
   const [singleAudioMeta, setSingleAudioMeta] = useState<{ voice: VoiceId; model: string } | null>(null);
 
   // Podcast multi-character state
-  const [aiModel, setAiModel] = useState<FreeModelId>('gemini-helium');
+  const [aiModel, setAiModel] = useState<FreeModelId>('gemini-3.5-flash-lite');
   const [podcastTopic, setPodcastTopic] = useState('');
   const [podcastVibe, setPodcastVibe] = useState(
     'Obrolan akrab antar rekan kerja/teman dekat, santai, natural, sesekali ketawa ringan',

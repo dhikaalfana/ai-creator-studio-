@@ -233,7 +233,7 @@ service cloud.firestore {
       // Studio Items (Favorites & History)
       match /studioItems/{itemId} {
         allow get: if isValidId(userId) && isValidId(itemId) && isOwner(userId);
-        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow list: if isOwner(userId);
 
         allow create: if isVerified()
           && isValidId(userId)
@@ -265,7 +265,7 @@ service cloud.firestore {
       // Activity Logs (append-only from verified owner)
       match /activities/{activityId} {
         allow get: if isValidId(userId) && isValidId(activityId) && isOwner(userId);
-        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow list: if isOwner(userId);
 
         allow create: if isVerified()
           && isValidId(userId)
@@ -282,7 +282,7 @@ service cloud.firestore {
       // Notifications
       match /notifications/{notificationId} {
         allow get: if isValidId(userId) && isValidId(notificationId) && isOwner(userId);
-        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow list: if isOwner(userId);
 
         allow create: if isVerified()
           && isValidId(userId)

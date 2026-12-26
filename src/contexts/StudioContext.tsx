@@ -7,7 +7,6 @@ import {
   doc,
   onSnapshot,
   query,
-  where,
   orderBy,
   limit,
   serverTimestamp,
@@ -139,7 +138,7 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
         phase: 1,
         timestamp: new Date().toISOString(),
         aiConfigured: false,
-        defaultModel: 'gemini-helium',
+        defaultModel: 'gemini-3.5-flash-lite',
         uptimeSeconds: 0,
         latencyMs: 0,
       });
@@ -183,21 +182,18 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
 
     const itemsQuery = query(
       collection(db, itemsPath),
-      where('ownerId', '==', uid),
       orderBy('updatedAt', 'desc'),
       limit(100),
     );
 
     const activitiesQuery = query(
       collection(db, activitiesPath),
-      where('ownerId', '==', uid),
       orderBy('createdAt', 'desc'),
       limit(50),
     );
 
     const notificationsQuery = query(
       collection(db, notificationsPath),
-      where('ownerId', '==', uid),
       orderBy('createdAt', 'desc'),
       limit(40),
     );

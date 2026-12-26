@@ -23,7 +23,7 @@ export function KeywordResearchView() {
   const { computedStats, createItem, logActivity, pushToast } = useStudio();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const [aiModel, setAiModel] = useState<FreeModelId>('gemini-helium');
+  const [aiModel, setAiModel] = useState<FreeModelId>('gemini-3.5-flash-lite');
   const [platform, setPlatform] = useState<string>(PLATFORMS[0]);
   const [topic, setTopic] = useState('');
   const [sourceType, setSourceType] = useState<'text' | 'image' | 'video'>('text');

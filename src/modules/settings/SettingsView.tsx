@@ -215,7 +215,7 @@ export function SettingsView() {
             </h2>
             <p className="text-xs text-[#85869D] mt-1">
               Terakhir sinkron: {formatRelativeTime(lastSyncedAt)} · Model server:{' '}
-              <span className="font-mono">{serverHealth?.defaultModel || 'gemini-helium'}</span>
+              <span className="font-mono">{serverHealth?.defaultModel || 'gemini-3.5-flash-lite'}</span>
             </p>
           </div>
           <button

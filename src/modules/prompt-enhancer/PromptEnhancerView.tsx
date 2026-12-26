@@ -19,7 +19,7 @@ export function PromptEnhancerView() {
   const { profile, syncCounters } = useAuth();
   const { computedStats, createItem, logActivity, pushToast } = useStudio();
 
-  const [aiModel, setAiModel] = useState<FreeModelId>('gemini-helium');
+  const [aiModel, setAiModel] = useState<FreeModelId>('gemini-3.5-flash-lite');
   const [prompt, setPrompt] = useState('');
   const [style, setStyle] = useState<string>(profile?.preferredStyle || 'Realistic Cinematic');
   const [targetGenerator, setTargetGenerator] = useState<string>(TARGET_GENERATORS[0]);
